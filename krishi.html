@@ -1,0 +1,595 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width,initial-scale=1" />
+<title>KrishiMitra AI — Local Crop Market Predictor & AI Crop Advisor</title>
+<link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.2/dist/css/bootstrap.min.css" rel="stylesheet">
+<script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/qrcode/build/qrcode.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/dist/supabase.min.js"></script>
+<style>
+:root{
+  --accent:#2b9348;
+  --muted:#6c757d;
+  --bg:#f7f9fb;
+  --card-bg:#fff;
+  --text-color:#000;
+  --btn-primary:#0d6efd;
+  --btn-success:#198754;
+  --btn-warning:#ffc107;
+  --btn-secondary:#6c757d;
+}
+body{background:var(--bg);color:var(--text-color);font-family:Inter,system-ui,Segoe UI,Roboto,Arial;margin:0;padding:1.5rem}
+.card{border-radius:14px;box-shadow:0 6px 20px rgba(20,30,50,0.06);background:var(--card-bg)}
+header .brand{font-weight:700;color:var(--accent)}
+.controls .form-label{font-weight:600}
+.chip{display:inline-block;padding:6px 10px;border-radius:999px;background:#eef8ef;color:var(--accent);font-weight:600}
+#chartWrap{height:360px}
+footer{font-size:13px;color:var(--muted);margin-top:1rem}
+.recommend{font-weight:700}
+.small-muted{font-size:13px;color:#666}
+.lang-btn{min-width:120px}
+body.dark{--bg:#121212;--card-bg:#1e1e1e;--text-color:#e0e0e0;--accent:#4caf50;--muted:#999;--btn-primary:#0a58ca;--btn-success:#157347;--btn-warning:#d39e00;--btn-secondary:#495057}
+body.dark .chip{background:#2c2c2c;color:#4caf50}
+@media (max-width:720px){#chartWrap{height:240px}}
+</style>
+</head>
+<body>
+
+<!-- ------------------ Mobile OTP Login ------------------ -->
+<div id="authSection" class="container text-center mt-5">
+  <h2>Sign in with your mobile number</h2>
+  <p>Enter your phone number to receive an OTP.</p>
+  <div class="d-flex justify-content-center gap-2 mt-3 flex-wrap">
+    <input type="tel" id="phoneInput" placeholder="+91XXXXXXXXXX" class="form-control" style="max-width:200px">
+    <button id="sendOTP" class="btn btn-success">Send OTP</button>
+  </div>
+  <div class="mt-3" id="otpSection" style="display:none;">
+    <input type="text" id="otpInput" placeholder="Enter OTP" class="form-control" style="max-width:120px; display:inline-block;">
+    <button id="verifyOTP" class="btn btn-primary">Verify</button>
+  </div>
+  <div id="authMessage" class="mt-2 small-muted"></div>
+</div>
+
+<!-- ------------------ Language Menu ------------------ -->
+<div id="langMenu" class="container text-center mt-5" style="display:none;">
+  <h2 id="lmTitle">Select Your Language</h2>
+  <p id="lmSub">Please choose a language to continue.</p>
+  <div class="d-flex justify-content-center gap-3 mt-4 flex-wrap">
+    <button class="btn btn-success lang-btn" onclick="setLanguage('en')">English</button>
+    <button class="btn btn-primary lang-btn" onclick="setLanguage('hi')">हिंदी</button>
+    <button class="btn btn-warning lang-btn" onclick="setLanguage('ml')">മലയാളം</button>
+  </div>
+</div>
+
+<!-- ------------------ Main App ------------------ -->
+<div id="mainApp" style="display:none">
+  <div class="container">
+    <div class="text-end mb-3">
+      <button id="toggleDark" class="btn btn-outline-dark">🌙 Dark Mode</button>
+    </div>
+    <button onclick="location.reload()" class="btn btn-secondary mb-3">⬅ Back</button>
+    <header class="d-flex align-items-center gap-3 mb-4">
+      <div class="brand">🌾 KrishiMitra AI</div>
+      <div class="small-muted" id="subtitle">Local Crop Market Predictor & AI Crop Advisor — Demo</div>
+      <div class="ms-auto chip" id="chip">Atmanirbhar • Local-first</div>
+    </header>
+
+    <div class="row g-4">
+      <div class="col-lg-7">
+        <div class="card p-4">
+          <h5 id="mpTitle">📈 Market Predictor</h5>
+          <div class="row gy-2 controls">
+            <div class="col-md-6">
+              <label class="form-label" id="cropLabel">Crop</label>
+              <select id="cropSelect" class="form-select">
+                <option>Wheat</option>
+                <option>Rice</option>
+                <option>Sugarcane</option>
+                <option>Cotton</option>
+                <option>Maize</option>
+                <option>Sorghum</option>
+                <option>Barley</option>
+                <option>Millet</option>
+                <option>Soybean</option>
+                <option>Groundnut</option>
+                <option>Tomato</option>
+                <option>Potato</option>
+              </select>
+            </div>
+            <div class="col-md-6">
+              <label class="form-label" id="regionLabel">Region / District</label>
+              <select id="regionSelect" class="form-select">
+                <option>Punjab</option>
+                <option>Haryana</option>
+                <option>Uttar Pradesh</option>
+                <option>Maharashtra</option>
+                <option>Karnataka</option>
+                <option>Tamil Nadu</option>
+                <option>Kerala</option>
+                <option>Bihar</option>
+                <option>Rajasthan</option>
+              </select>
+            </div>
+            <div class="col-md-6">
+              <label class="form-label" id="horizonLabel">Days to Predict</label>
+              <input id="horizon" type="range" min="7" max="60" value="14" class="form-range">
+              <div class="small-muted">(<span id="hval">14</span> days)</div>
+            </div>
+            <div class="col-md-6 d-flex align-items-end gap-2">
+              <button id="predictBtn" class="btn btn-success w-100">Predict Price</button>
+              <button id="voiceBtn" class="btn btn-outline-secondary w-100">🎤 Voice</button>
+            </div>
+          </div>
+
+          <hr>
+          <div id="chartWrap">
+            <canvas id="priceChart"></canvas>
+          </div>
+
+          <div class="row mt-3">
+            <div class="col-md-6">
+              <div id="actionCard" class="p-3 bg-white rounded">Simple tip will show here after prediction.</div>
+            </div>
+            <div class="col-md-6 text-end">
+              <button id="exportBtn" class="btn btn-outline-primary">Download Price List</button>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <div class="col-lg-5">
+        <div class="card p-4">
+          <h5 id="advisorTitle">🤖 Crop Advisor</h5>
+          <div class="mb-2">
+            <label class="form-label" id="soilLabel">Soil Type</label>
+            <select id="soilType" class="form-select">
+              <option>Alluvial</option>
+              <option>Black</option>
+              <option>Red</option>
+              <option>Laterite</option>
+            </select>
+          </div>
+          <div class="mb-2">
+            <label class="form-label" id="rainLabel">Expected Rainfall (mm / season)</label>
+            <input id="rainfall" type="number" min="0" max="1000" value="120" class="form-control">
+          </div>
+          <div class="mb-2">
+            <label class="form-label" id="tempLabel">Average Temperature (°C)</label>
+            <input id="temp" type="number" min="0" max="50" value="28" class="form-control">
+          </div>
+          <div class="d-grid gap-2 mt-3">
+            <button id="adviseBtn" class="btn btn-primary">Get Tip</button>
+            <button id="combineBtn" class="btn btn-outline-success">Predict + Tip</button>
+          </div>
+
+          <hr>
+          <div id="advisorOutput" class="small-muted">Advisor output will appear here.</div>
+
+          <hr>
+          <h6>Exhibition Extras</h6>
+          <div id="qrCode" class="text-center my-2"></div>
+          <ul class="small-muted">
+            <li>Try the buttons to see price chart and simple tips.</li>
+            <li>Supplier names are demo-only and can be updated later.</li>
+          </ul>
+        </div>
+      </div>
+    </div>
+
+    <footer class="text-center">
+      Built for exhibition — KrishiMitra AI • Demo version (mock predictions). Replace simulator with real model later.
+    </footer>
+  </div>
+</div>
+
+<script>
+// Supabase
+const SUPABASE_URL = 'https://bxxdaixoncuhdawfiniz.supabase.co';
+const SUPABASE_ANON_KEY = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImJ4eGRhaXhvbmN1aGRhd2Zpbml6Iiwicm9sZSI6ImFub24iLCJpYXQiOjE3NjQ5MjY0MzgsImV4cCI6MjA4MDUwMjQzOH0.Mm0U97TpL-gJPVwcBC_-PtLXLFBUbo-QYhIRGZqr8Pk';
+const supabase = Supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
+
+const authSection = document.getElementById('authSection');
+const phoneInput = document.getElementById('phoneInput');
+const sendOTP = document.getElementById('sendOTP');
+const otpSection = document.getElementById('otpSection');
+const otpInput = document.getElementById('otpInput');
+const verifyOTP = document.getElementById('verifyOTP');
+const authMessage = document.getElementById('authMessage');
+
+async function checkLoggedIn() {
+  const { data: { user } } = await supabase.auth.getUser();
+  if(user){
+    authSection.style.display='none';
+    document.getElementById('langMenu').style.display='block';
+  }
+}
+
+checkLoggedIn();
+
+sendOTP.addEventListener('click', async () => {
+  const phone = phoneInput.value.trim();
+  if(!phone){ authMessage.innerText='Enter a valid phone number'; return; }
+
+  authMessage.innerText='Sending OTP...';
+  const { error } = await supabase.auth.signInWithOtp({ phone });
+  if(error){ authMessage.innerText='Error sending OTP: '+error.message; return; }
+
+  authMessage.innerText='OTP sent! Check your phone.';
+  otpSection.style.display='block';
+});
+
+verifyOTP.addEventListener('click', async () => {
+  const phone = phoneInput.value.trim();
+  const otp = otpInput.value.trim();
+  if(!otp){ authMessage.innerText='Enter OTP'; return; }
+
+  authMessage.innerText='Verifying OTP...';
+  const { data, error } = await supabase.auth.verifyOtp({ phone, token: otp, type:'sms' });
+  if(error){ authMessage.innerText='OTP verification failed: '+error.message; return; }
+
+  authMessage.innerText='Login successful!';
+  authSection.style.display='none';
+  document.getElementById('langMenu').style.display='block';
+});
+
+
+/* ---------------- Dark Mode ---------------- */
+const toggleBtn=document.getElementById('toggleDark');
+toggleBtn.addEventListener('click',()=>{document.body.classList.toggle('dark');toggleBtn.innerText=document.body.classList.contains('dark')?'☀️ Light Mode':'🌙 Dark Mode';});
+
+/* ---------------- Language ---------------- */
+const TEXT = { /* ... same TEXT object as before ... */ };
+function setLanguage(lang){
+  const L = TEXT[lang] || TEXT['en'];
+  document.getElementById('lmTitle').innerText=L.lmTitle;
+  document.getElementById('lmSub').innerText=L.lmSub;
+  document.getElementById('subtitle').innerText=L.subtitle;
+  document.getElementById('mpTitle').innerText=L.mpTitle;
+  document.getElementById('cropLabel').innerText=L.cropLabel;
+  document.getElementById('regionLabel').innerText=L.regionLabel;
+  document.getElementById('horizonLabel').innerText=L.horizonLabel;
+  document.getElementById('advisorTitle').innerText=L.advisorTitle;
+  document.getElementById('soilLabel').innerText=L.soilLabel;
+  document.getElementById('rainLabel').innerText=L.rainLabel;
+  document.getElementById('tempLabel').innerText=L.tempLabel;
+  document.getElementById('predictBtn').innerText=L.predictBtn;
+  document.getElementById('adviseBtn').innerText=L.adviseBtn;
+  document.getElementById('combineBtn').innerText=L.combineBtn;
+  document.getElementById('exportBtn').innerText=L.downloadBtn;
+  document.getElementById('actionCard').innerText=L.actionDefault;
+  document.getElementById('langMenu').style.display='none';
+  document.getElementById('mainApp').style.display='block';
+  generateQR();
+}
+const toggleBtn = document.getElementById('toggleDark');
+toggleBtn.addEventListener('click', () => {
+    document.body.classList.toggle('dark');
+    toggleBtn.innerText = document.body.classList.contains('dark') ? '☀️ Light Mode' : '🌙 Dark Mode';
+});
+
+// Language
+const TEXT = {
+    en: {
+        lmTitle: 'Select Your Language',
+        lmSub: 'Please choose a language to continue.',
+        subtitle: 'Local Crop Market Predictor & AI Crop Advisor — Demo',
+        mpTitle: '📈 Market Predictor',
+        cropLabel: 'Crop',
+        regionLabel: 'Region / District',
+        horizonLabel: 'Days to Predict',
+        advisorTitle: '🤖 Crop Advisor',
+        soilLabel: 'Soil Type',
+        rainLabel: 'Expected Rainfall (mm / season)',
+        tempLabel: 'Average Temperature (°C)',
+        predictBtn: 'Predict Price',
+        adviseBtn: 'Get Tip',
+        combineBtn: 'Predict + Tip',
+        downloadBtn: 'Download Price List',
+        actionDefault: 'Simple tip will show here after prediction.'
+    },
+    hi: {
+        lmTitle: 'अपनी भाषा चुनें',
+        lmSub: 'जारी रखने के लिए एक भाषा चुनें।',
+        subtitle: 'स्थानीय फसल मूल्य भविष्यवक्ता और AI सलाहकार — डेमो',
+        mpTitle: '📈 बाजार पूर्वानुमान',
+        cropLabel: 'फसल',
+        regionLabel: 'क्षेत्र / जिला',
+        horizonLabel: 'भविष्यवाणी के दिन',
+        advisorTitle: '🤖 फसल सलाहकार',
+        soilLabel: 'मिट्टी का प्रकार',
+        rainLabel: 'अनुमानित बारिश (मिमी / मौसम)',
+        tempLabel: 'औसत तापमान (°C)',
+        predictBtn: 'मूल्य अनुमान',
+        adviseBtn: 'सलाह लें',
+        combineBtn: 'अंदाज़ + सलाह',
+        downloadBtn: 'मूल्य सूची डाउनलोड',
+        actionDefault: 'पूर्वानुमान के बाद टिप यहां दिखेगी।'
+    },
+    ml: {
+        lmTitle: 'നിങ്ങളുടെ ഭാഷ തിരഞ്ഞെടുക്കുക',
+        lmSub: 'തുടരാനുള്ള ഒരു ഭാഷ തിരഞ്ഞെടുക്കുക.',
+        subtitle: 'പ്രാദേശിക വിളകളുടെ വില പ്രവചകൻ & AI ഉപദേഷ്ടാവ് — ഡെമോ',
+        mpTitle: '📈 മാർക്കറ്റ് പ്രവചനങ്ങൾ',
+        cropLabel: 'പച്ചക്കറി',
+        regionLabel: 'പ്രദേശം / ജില്ലാ',
+        horizonLabel: 'കണക്കാക്കാൻ ദിവസങ്ങൾ',
+        advisorTitle: '🤖 വിള ഉപദേഷ്ടാവ്',
+        soilLabel: 'മണ്ണിന്റെ തരം',
+        rainLabel: 'പ്രതീക്ഷിച്ച മഴ (മിമി / സീസൺ)',
+        tempLabel: 'ഔസത്വ താപനില (°C)',
+        predictBtn: 'വില പ്രവചിക്കുക',
+        adviseBtn: 'ഉപദേശം നേടുക',
+        combineBtn: 'പ്രവചനം + ഉപദേശം',
+        downloadBtn: 'വില പട്ടിക ഡാവൺലോഡ്',
+        actionDefault: 'പരിഗണനയ്ക്ക് ശേഷം ചുരുക്കം ഇവിടെ കാണിക്കും.'
+    }
+};
+
+function setLanguage(lang) {
+    const L = TEXT[lang] || TEXT['en'];
+    document.getElementById('lmTitle').innerText = L.lmTitle;
+    document.getElementById('lmSub').innerText = L.lmSub;
+    document.getElementById('subtitle').innerText = L.subtitle;
+    document.getElementById('mpTitle').innerText = L.mpTitle;
+    document.getElementById('cropLabel').innerText = L.cropLabel;
+    document.getElementById('regionLabel').innerText = L.regionLabel;
+    document.getElementById('horizonLabel').innerText = L.horizonLabel;
+    document.getElementById('advisorTitle').innerText = L.advisorTitle;
+    document.getElementById('soilLabel').innerText = L.soilLabel;
+    document.getElementById('rainLabel').innerText = L.rainLabel;
+    document.getElementById('tempLabel').innerText = L.tempLabel;
+    document.getElementById('predictBtn').innerText = L.predictBtn;
+    document.getElementById('adviseBtn').innerText = L.adviseBtn;
+    document.getElementById('combineBtn').innerText = L.combineBtn;
+    document.getElementById('exportBtn').innerText = L.downloadBtn;
+    document.getElementById('actionCard').innerText = L.actionDefault;
+    document.getElementById('langMenu').style.display = 'none';
+    document.getElementById('mainApp').style.display = 'block';
+    generateQR();
+}
+
+// ------------------- Original JS logic -------------------
+
+// Historical + forecast
+const cropBase = {
+    Wheat: 2000,
+    Rice: 2100,
+    Sugarcane: 1800,
+    Cotton: 2300,
+    Maize: 1600,
+    Sorghum: 1500,
+    Barley: 1400,
+    Millet: 1300,
+    Soybean: 1700,
+    Groundnut: 1600,
+    Tomato: 2000,
+    Potato: 1900
+};
+
+const volatility = {
+    Wheat: 12,
+    Rice: 15,
+    Sugarcane: 10,
+    Cotton: 18,
+    Maize: 14,
+    Sorghum: 13,
+    Barley: 11,
+    Millet: 10,
+    Soybean: 15,
+    Groundnut: 12,
+    Tomato: 18,
+    Potato: 16
+};
+
+function genHistorical(crop, region) {
+    const days = 90;
+    const base = cropBase[crop] || 2000;
+    const vol = volatility[crop] || 12;
+    const arr = [];
+    let p = base + (Math.random() - 0.5) * 30;
+    for (let i = days; i > 0; i--) {
+        const seasonal = Math.sin(i / 7) * 8;
+        const noise = (Math.random() - 0.5) * vol;
+        p = Math.max(100, p + seasonal + noise);
+        const d = new Date();
+        d.setDate(d.getDate() - i);
+        arr.push({ date: d.toISOString().slice(0, 10), price: Math.round(p * 10) / 10 });
+    }
+    return arr;
+}
+
+function forecastPrices(hist, days, crop, scenario = 0) {
+    const last = hist[hist.length - 1].price;
+    const vol = volatility[crop] || 12;
+    const first = hist[0].price;
+    const slope = (last - first) / hist.length;
+    const preds = [];
+    let p = last;
+    for (let i = 1; i <= days; i++) {
+        const noise = (Math.random() - 0.5) * vol;
+        const shock = scenario * (Math.random() - 0.4) * vol * 2;
+        p = Math.max(50, p + slope + noise + shock);
+        const d = new Date();
+        d.setDate(new Date().getDate() + i);
+        preds.push({ date: d.toISOString().slice(0, 10), price: Math.round(p * 10) / 10 });
+    }
+    return preds;
+}
+
+// Chart
+const ctx = document.getElementById('priceChart').getContext('2d');
+let priceChart = new Chart(ctx, {
+    type: 'line',
+    data: { labels: [], datasets: [] },
+    options: {
+        responsive: true,
+        interaction: { mode: 'index', intersect: false },
+        scales: { x: { display: true }, y: { display: true, title: { display: true, text: 'Price (₹/qtl)' } } }
+    }
+});
+
+function updateChart(hist, preds) {
+    const labels = hist.map(h => h.date).concat(preds.map(p => p.date));
+    const histData = hist.map(h => h.price);
+    const predData = new Array(hist.length - 1).fill(null)
+        .concat([hist[hist.length - 1].price])
+        .concat(preds.map(p => p.price));
+    priceChart.data.labels = labels;
+    priceChart.data.datasets = [
+        { label: 'Old Prices', data: histData, borderWidth: 2, fill: false, tension: 0.2, pointRadius: 2 },
+        { label: 'Future Prices', data: predData, borderDash: [6, 4], borderWidth: 2, fill: false, tension: 0.2, pointRadius: 2 }
+    ];
+    priceChart.update();
+}
+
+// DOM hooks
+const hval = document.getElementById('hval');
+const hor = document.getElementById('horizon');
+hor.addEventListener('input', () => hval.innerText = hor.value);
+document.getElementById('predictBtn').addEventListener('click', () => { runPrediction(false); });
+document.getElementById('adviseBtn').addEventListener('click', () => { runAdvisor(false); });
+document.getElementById('combineBtn').addEventListener('click', () => { runPrediction(true); });
+document.getElementById('exportBtn').addEventListener('click', exportCSV);
+document.getElementById('voiceBtn').addEventListener('click', voiceInput);
+
+let lastForecast = [];
+let lastCrop = 'Wheat';
+let lastRegion = 'Punjab';
+function runPrediction(runAdvisorToo) {
+    const crop = document.getElementById('cropSelect').value;
+    const region = document.getElementById('regionSelect').value;
+    const days = parseInt(document.getElementById('horizon').value, 10);
+
+    const hist = genHistorical(crop, region);
+    const scenario = 0;
+    const preds = forecastPrices(hist, days, crop, scenario);
+
+    updateChart(hist, preds);
+
+    lastForecast = preds;
+    lastCrop = crop;
+    lastRegion = region;
+
+    const now = hist[hist.length - 1].price;
+    const futureAvg = preds.reduce((s, p) => s + p.price, 0) / preds.length;
+    const changePct = ((futureAvg - now) / now) * 100;
+
+    const actionCard = document.getElementById('actionCard');
+    let html = `<div><div class="recommend">Avg change: ${changePct.toFixed(1)}% over next ${days} days</div>`;
+
+    if (changePct > 4) {
+        html += `<div class="mt-2 text-success">🌟 Tip: Prices look like they will go <strong>up</strong>. You can try storing a little and selling later.</div>`;
+    } else if (changePct < -4) {
+        html += `<div class="mt-2 text-danger">⚠️ Tip: Prices may go <strong>down</strong>. Better to sell soon.</div>`;
+    } else {
+        html += `<div class="mt-2 text-warning">Tip: Prices should stay about the same. You can sell some now and keep some.</div>`;
+    }
+
+    html += `<div class="mt-2 small-muted">This tip is based on recent price changes (demo).</div></div>`;
+    actionCard.innerHTML = html;
+
+    if (runAdvisorToo) runAdvisor(true);
+}
+
+// Advisor function
+function runAdvisor(showOnRight) {
+    const soil = document.getElementById('soilType').value;
+    const rain = parseFloat(document.getElementById('rainfall').value);
+    const temp = parseFloat(document.getElementById('temp').value);
+    const crop = document.getElementById('cropSelect').value;
+
+    const seedOptions = {
+        Rice: ['Local high-yield rice', 'Flood-tolerant rice', 'Short-duration rice'],
+        Wheat: ['Drought-tolerant wheat', 'Early-maturity wheat', 'High-protein wheat'],
+        Cotton: ['Bt cotton (local)', 'Organic cotton', 'Short-staple cotton'],
+        Maize: ['Hybrid maize', 'Sweet corn variety', 'High-yield maize'],
+        Sorghum: ['Local millets mix', 'Drought-resilient sorghum', 'Red sorghum'],
+        Barley: ['Certified barley', 'Malting barley', 'Hull-less barley'],
+        Millet: ['Millet seeds mix', 'Finger millet', 'Foxtail millet'],
+        Soybean: ['Local soybean', 'Early-maturing soybean', 'High-protein soybean'],
+        Groundnut: ['Groundnut seeds', 'Spanish variety', 'Virginia variety'],
+        Tomato: ['Tomato seeds', 'Cherry tomato', 'Disease-resistant tomato'],
+        Potato: ['Potato seeds', 'Early variety', 'High-starch variety'],
+        Sugarcane: ['High-yield sugarcane', 'Disease-resistant cane', 'Early-maturity cane']
+    };
+
+    const fertOptions = {
+        Rice: ['Urea + SSP', 'NPK 12-32-16', 'Compost-enriched'],
+        Wheat: ['NPK 10-26-26', 'Urea top-dressing', 'Organic mix'],
+        Cotton: ['Potash-rich', 'NPK 12-12-17', 'Biofertilizer'],
+        Maize: ['Balanced NPK', 'Compost+urea', 'Liquid fertilizer mix'],
+        Sorghum: ['NPK 12-24-12', 'Organic compost', 'Urea split'],
+        Barley: ['NPK 10-10-10', 'Farmyard manure', 'Micronutrient mix'],
+        Millet: ['Organic compost', 'NPK 8-20-10', 'Green manure'],
+        Soybean: ['NPK 12-12-12', 'Rhizobium inoculant', 'Balanced compost'],
+        Groundnut: ['Potash-rich', 'NPK 10-20-10', 'FYM+Biofertilizer'],
+        Tomato: ['NPK 10-10-10', 'Organic mix', 'Liquid foliar fertilizer'],
+        Potato: ['Balanced NPK', 'FYM + urea', 'Potassium-rich fertilizer'],
+        Sugarcane: ['NPK 14-14-14', 'Compost enriched', 'Micronutrient mix']
+    };
+
+    function pickRandom(arr) {
+        return arr[Math.floor(Math.random() * arr.length)];
+    }
+
+    const seed = pickRandom(seedOptions[crop] || ['Local seeds']);
+    const fert = pickRandom(fertOptions[crop] || ['Balanced fertilizer']);
+
+    const advice = `💡 Advisor Tip for ${crop}: 
+Soil: ${soil}, Rainfall: ${rain}mm, Temp: ${temp}°C
+Recommended Seed: ${seed}
+Recommended Fertilizer: ${fert}
+Plant carefully and monitor local weather.`;
+
+    document.getElementById('advisorOutput').innerText = advice;
+
+    if (showOnRight) {
+        const actionCard = document.getElementById('actionCard');
+        actionCard.innerHTML += `<div class="mt-2 text-info small">${advice.replace(/\n/g, '<br>')}</div>`;
+    }
+}
+
+// CSV export
+function exportCSV() {
+    if (!lastForecast.length) {
+        alert('Run a prediction first');
+        return;
+    }
+
+    let csv = 'Date,Price (₹/qtl)\n';
+    lastForecast.forEach(r => {
+        csv += `${r.date},${r.price}\n`;
+    });
+
+    const blob = new Blob([csv], { type: 'text/csv' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `${lastCrop}_${lastRegion}_forecast.csv`;
+    document.body.appendChild(a);
+    a.click();
+    document.body.removeChild(a);
+}
+
+// QR function
+function generateQR() {
+    QRCode.toCanvas(
+        document.getElementById('qrCode'),
+        'https://familylibrary.netlify.app',
+        { width: 120 }
+    );
+}
+
+// Voice function
+function voiceInput() {
+    alert('Voice input not implemented in demo.');
+}
+
+/* ---------------- Existing KrishiMitra AI JS ---------------- */
+// Paste all the previous JS logic for chart, prediction, advisor, CSV export, QR, voice input here
+// Everything from genHistorical, forecastPrices, updateChart, runPrediction, runAdvisor, exportCSV, generateQR, voiceInput
+</script>
+</body>
+</html>
